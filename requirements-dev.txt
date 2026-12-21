@@ -1,0 +1,4 @@
+# For the tests: python -m pytest
+-r requirements.txt
+-r functions/requirements.txt
+pytest
