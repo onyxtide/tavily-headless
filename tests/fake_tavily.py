@@ -9,6 +9,8 @@ credits. Words inside the query, URL or research question steer it:
     strange     (search) a result in a form that nobody expects
     evil        page content that tries to run scripts
     huge        page content of about 200 KB
+    layout      page content of an old site, which is laid out with tables
+    nested      page content that no Markdown parser gets to the end of
     many        a map with 300 links
     bad         (extract) that URL fails
 
@@ -56,6 +58,29 @@ def ok(a, b):
 Inline code like `a < b && c` must read back the same. More at <https://example.org/auto>.
 """
 
+MENU = "[Skip to content](#main)\n\n* [Home](/)\n* [Docs](/docs)\n\n"
+
+# How Tavily tells of an old page whose menus and columns are tables.
+LAYOUT = """![](player/back.png)
+
+|  |  |  |  |  |  |  |
+| --- | --- | --- | --- | --- | --- | --- |
+|  | --- | --- |  | Solid-state batteries | Lesson 30 | In this lesson you will learn why the \
+makers of batteries want to replace the liquid between the poles, what keeps them from doing so, \
+and how the plants of the coming years will differ from those of today. |
+
+|  |
+| --- |
+| Working in class [Print the maps](/maps) |
+
+| Maker | 2025 | 2026 | |
+| --- | --- | --- | --- |
+| Alpha Cells | - | 410 | |
+| Beta Energy | - | 365 | |
+"""
+
+NAMES = "# Set `raw_content` to *text*\n\nThen it is 2 * 3 times smaller."
+
 EVIL = """
 <script>window.__pwned = 'script'</script>
 <img src=x onerror="window.__pwned='img'">
@@ -99,6 +124,27 @@ TITLES = [
     "Why sulfides won",
 ]
 
+_MAKERS = ["Alpha Cells", "Beta Energy", "Gamma Power", "Delta Cells", "Epsilon", "Zeta Storage"]
+
+# Passages of the page, joined with [...], in the forms that Tavily really sends them.
+SNIPPETS = [
+    "Makers moved from grams to kilowatt-hours this year. [...] Dry coating cut solvent use and "
+    "the footprint of the plant. [...] Cost per kWh is still about twice that of lithium-ion.",
+    # Markdown, which starts with the title of the page.
+    "# TITLE\u00b6\n## What changed\n- Sulfide electrolytes left the lab\n"
+    "- Dry coating cut solvent use, as [the table](/table) shows\n- `a < b` for every Cell<oxide> "
+    "[...] \n[![Chart of the cost](/cost.png)](/cost)\n\nCost per kWh: **210 dollars**\n"
+    "Lithium-ion: 105 dollars [...] Then run `make`, and after it `cells --all <oxide>",
+    # A table that goes on after a gap.
+    "## Who is shipping\n| Maker | Chemistry | Wh/kg |\n| --- | --- | --- |\n"
+    + "\n".join(f"| {name} | sulfide | {410 - i} |" for i, name in enumerate(_MAKERS))
+    + " [...] \n"
+    + "\n".join(f"| {name} Asia | oxide | {365 - i} |" for i, name in enumerate(_MAKERS)),
+    # A table without its head, and one that lost its lines.
+    "| 17 | Αυστρία | 9.107.266 |\n| 18 | Ελβετία | 9.007.798 | [...] | 1η εργασία | --- | --- | "
+    "Με τη βοήθεια του πίνακα | --- | σημειώστε τις πιο πυκνοκατοικημένες χώρες.",
+]
+
 SITES = ["cellnews.example", "gridreport.example", "labnotes.example", "energeia.example"]
 
 ERRORS = {
@@ -111,6 +157,12 @@ ERRORS = {
     434: "Live content fetching is temporarily unavailable on your plan.",
     500: "Internal Server Error",
 }
+
+
+PIXEL = (
+    b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00"
+    b",\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"
+)
 
 
 def _error(message):
@@ -130,7 +182,7 @@ def _icon(letter):
 def _picture(seed):
     hue = seed * 67 % 360
     return (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200">'
+        '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">'
         f'<rect width="300" height="200" fill="hsl({hue} 35% 40%)"/>'
         f'<circle cx="{90 + seed * 23 % 120}" cy="100" r="54" fill="hsl({hue} 45% 62%)"/></svg>'
     )
@@ -168,6 +220,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(_icon(parts[1]).encode(), 200, "image/svg+xml")
         elif parts[0] == "picture":
             self._send(_picture(int(parts[1])).encode(), 200, "image/svg+xml")
+        elif parts[0] == "pixel":
+            self._send(PIXEL, 200, "image/gif")
         elif parts[0] == "usage":
             self._reply(
                 {
@@ -230,7 +284,9 @@ class _Handler(BaseHTTPRequestHandler):
         answer(body, words)
 
     def _content(self, words):
-        return PAGE + (EVIL if "evil" in words else "") + ("lorem ipsum dolor " * 11000 if "huge" in words else "")
+        if "nested" in words:
+            return "> " * 5000 + "At the bottom"
+        return (LAYOUT if "layout" in words else PAGE) + (EVIL if "evil" in words else "") + ("lorem ipsum dolor " * 11000 if "huge" in words else "")
 
     def _search(self, body, words):
         results = []
@@ -239,13 +295,14 @@ class _Handler(BaseHTTPRequestHandler):
             result = {
                 "title": TITLES[i % 5],
                 "url": f"https://www.{site}/2026/12/{i + 1}/solid-state?ref=search&i={i}",
-                "content": "Makers moved from grams to kilowatt-hours this year. [...] Dry coating cut "
-                "solvent use and the footprint of the plant. [...] Cost per kWh is still about twice "
-                "that of lithium-ion.",
+                "content": SNIPPETS[i % 4].replace("TITLE", TITLES[i % 5]),
                 "score": round(0.98 - i * 0.045, 5),
                 "favicon": self._asset(f"icon/{site[0]}"),
                 "raw_content": self._content(words) if body.get("include_raw_content") else None,
             }
+            if body.get("include_images"):
+                # Whatever stood on the page, the pixels that count its visitors included.
+                result["images"] = [self._asset(f"picture/{i + 5}"), self._asset("pixel")]
             if body.get("include_published_date") or body.get("topic") == "news":
                 result["published_date"] = f"Tue, {10 + i} Dec 2026 17:00:00 GMT" if i % 3 != 2 else None
             results.append(result)
@@ -306,7 +363,7 @@ class _Handler(BaseHTTPRequestHandler):
         results = [
             {
                 "url": url, "favicon": self._asset("icon/d"),
-                "raw_content": self._content(words) if i % 4 else "Short page.",
+                "raw_content": ["Short page.", MENU + self._content(words), NAMES][i % 3],
             }
             for i, url in enumerate(urls)
         ]

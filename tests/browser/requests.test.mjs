@@ -180,6 +180,115 @@ test("the full text opens in a reader that nothing in it can break", () =>
     // Chrome reports the onerror="" of the page while DOMPurify is taking it out.
   }, { expect: [/^Executing inline event handler violates/] }));
 
+test("the passages of a result read as text, whatever Markdown they came in", () =>
+  onPage(app, async ({ results, form, run }) => {
+    await form.getByLabel("Search the web for").fill("x");
+    await run("Search");
+    const result = results.getByRole("article").nth(1);
+    await result.waitFor();
+    assert.deepEqual(await result.getByRole("listitem").allInnerTexts(), [
+      "Sulfide electrolytes left the lab",
+      "Dry coating cut solvent use, as the table shows",
+      "a < b for every Cell<oxide>",
+    ]);
+    const text = await result.innerText();
+    assert.match(text, /Cost per kWh: 210 dollars\nLithium-ion: 105 dollars/);
+    assert.doesNotMatch(text, /[#*`\]¶]/);
+    assert.equal(await result.getByRole("link", { name: "the table" }).getAttribute("href"), "https://www.gridreport.example/table");
+    assert.deepEqual(await result.locator("code").allInnerTexts(), ["a < b", "make", "cells --all <oxide>"]); // cut off by Tavily
+    // The title is told once, the titles stay the only headings, and a passage brings no pictures.
+    assert.equal(text.match(/A long headline about batteries/g).length, 1);
+    assert.equal(await result.getByRole("heading").count(), 1);
+    assert.equal(await result.locator(".passage").locator("img, a:empty, p:empty").count(), 0);
+  }));
+
+test("a table in a passage stays a table, after a gap and without its head too", () =>
+  onPage(app, async ({ results, form, run }) => {
+    await form.getByLabel("Search the web for").fill("x");
+    await run("Search");
+    const [split, headless] = [2, 3].map((i) => results.getByRole("article").nth(i));
+    await split.waitFor();
+    assert.equal(await split.getByRole("table").count(), 1);
+    assert.deepEqual(await split.getByRole("columnheader").allInnerTexts(), ["Maker", "Chemistry", "Wh/kg"]);
+    const rows = await split.getByRole("row").allInnerTexts();
+    assert.deepEqual(rows.slice(6, 9).map((row) => row.trim()), ["Zeta Storage\tsulfide\t405", "…", "Alpha Cells Asia\toxide\t365"]);
+    assert.deepEqual((await headless.getByRole("row").allInnerTexts()), ["17\tΑυστρία\t9.107.266", "18\tΕλβετία\t9.007.798"]);
+    assert.doesNotMatch(await headless.innerText(), /---/);
+  }));
+
+test("a long result is cut short until someone wants to read it", () =>
+  onPage(app, async ({ page, results, form, run }) => {
+    await form.getByLabel("Search the web for").fill("x");
+    await run("Search");
+    const long = results.getByRole("article").nth(2);
+    const more = long.getByRole("button", { name: "Show more" });
+    await more.waitFor();
+    assert.equal(await results.getByRole("article").first().getByRole("button", { name: "Show more" }).count(), 0);
+    const last = long.getByRole("cell", { name: "Zeta Storage Asia" });
+    const inSight = () => last.evaluate((node) => node.getBoundingClientRect().bottom <= node.closest(".passages").getBoundingClientRect().bottom + 1);
+    assert.equal(await inSight(), false);
+    assert.equal(await more.getAttribute("aria-expanded"), "false");
+    await more.click();
+    assert.equal(await inSight(), true);
+    await long.getByRole("button", { name: "Show less" }).click();
+    assert.equal(await inSight(), false);
+    // On paper nothing can be opened, so everything is.
+    await page.emulateMedia({ media: "print" });
+    assert.equal(await inSight(), true);
+  }));
+
+test("pictures come with a caption, and without the pixels that count visitors", () =>
+  onPage(app, async ({ results, form, run }) => {
+    await form.getByLabel("Search the web for").fill("x");
+    await form.getByText("Page content", { exact: true }).click();
+    await form.getByLabel("Images", { exact: true }).check({ force: true });
+    await form.getByLabel("Describe the images").check({ force: true });
+    await run("Search");
+    const strip = results.getByRole("list", { name: "Images" });
+    await strip.first().getByRole("link", { name: "Chart 0", exact: true }).waitFor(); // not said twice
+    const own = results.getByRole("article").first().getByRole("list", { name: "Images" });
+    await own.locator("li").nth(1).waitFor({ state: "detached" });
+    assert.equal(await own.locator("img").count(), 1);
+  }));
+
+test("a crawled page is introduced by its heading and first words, not by its menu", () =>
+  onPage(app, async ({ results, form, go, run }) => {
+    await go("Crawl");
+    await form.getByLabel("Start from").fill("https://a.example");
+    await run("Crawl");
+    const row = results.getByRole("article").nth(1);
+    await row.getByRole("link", { name: "Solid-state batteries in 2026" }).waitFor();
+    assert.match(await row.locator(".preview").innerText(), /^Pilot lines moved from grams/);
+    const names = results.getByRole("article").nth(2);
+    await names.getByRole("link", { name: "Set raw_content to text" }).waitFor();
+    assert.equal(await names.locator(".preview").innerText(), "Then it is 2 * 3 times smaller.");
+  }));
+
+test("a page that is laid out with tables reads as text", () =>
+  onPage(app, async ({ page, results, form, go, run }) => {
+    await go("Extract");
+    await form.getByLabel("Pages to read").fill("https://a.example/layout\nhttps://b.example/layout");
+    await run("Extract");
+    const row = results.getByRole("article").first();
+    await row.getByText("59 words").waitFor(); // the | and --- are none
+    assert.match(await row.locator(".preview").innerText(), /^Solid-state batteries Lesson 30 In this lesson/);
+    await row.getByRole("button", { name: "Read the full text" }).click();
+    const reader = page.getByRole("dialog");
+    assert.deepEqual(await reader.getByRole("row").allInnerTexts(), ["Maker\t2025\t2026", "Alpha Cells\t-\t410", "Beta Energy\t-\t365"]);
+    assert.match(await reader.innerText(), /Solid-state batteries\n+Lesson 30\n+In this lesson[^]*\n+Working in class/);
+    assert.equal(await reader.getByRole("link", { name: "Print the maps" }).getAttribute("href"), "https://a.example/maps");
+  }));
+
+test("a page that is too odd for the parser is shown as it came, and spoils nothing else", () =>
+  onPage(app, async ({ page, results, form, go, run }) => {
+    await go("Extract");
+    await form.getByLabel("Pages to read").fill("https://a.example/nested\nhttps://b.example/nested");
+    await run("Extract");
+    await results.getByRole("article").nth(1).waitFor();
+    await results.getByRole("article").first().getByRole("button", { name: "Read the full text" }).click();
+    await page.getByRole("dialog").getByText("At the bottom").waitFor();
+  }));
+
 test("results can be filtered and sorted", () =>
   onPage(app, async ({ results, form, run }) => {
     await form.getByLabel("Search the web for").fill("x");

@@ -259,6 +259,7 @@ input[type="file"] { width: 100%; color: var(--quiet); font-size: 13.5px; }
 .images { display: flex; gap: 12px; margin: 14px 0 6px; padding-bottom: 8px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 .images li { flex: none; }
 .images a { display: grid; gap: 5px; max-width: 200px; color: var(--quiet); font: 400 14px/1.4 var(--serif); text-decoration: none; }
+.images span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .images img { display: block; height: 112px; min-width: 60px; max-width: 200px; border-radius: 6px; background: var(--raised); object-fit: cover; }
 .search > .images { padding: 16px 0 14px; margin: 0; border-bottom: 1px solid var(--line); }
 
@@ -288,7 +289,7 @@ input[type="file"] { width: 100%; color: var(--quiet); font-size: 13.5px; }
 
 .prose { max-width: 72ch; font: 400 17.5px/1.68 var(--serif); overflow-wrap: anywhere; }
 .prose > :first-child { margin-top: 0; }
-.prose :is(p, ul, ol, dl, blockquote, pre, .table-frame, details) { margin: 0 0 1em; }
+.prose :is(p, ul, ol, dl, blockquote, pre, .table-frame, .cell, details) { margin: 0 0 1em; }
 .prose :is(h1, h2, h3, h4, h5, h6) { margin: 1.7em 0 .55em; font-weight: 600; line-height: 1.3; outline: none; }
 .prose :is(h1, h2) { font-size: 1.42em; }
 .prose h3 { font-size: 1.2em; }
@@ -315,6 +316,13 @@ input[type="file"] { width: 100%; color: var(--quiet); font-size: 13.5px; }
 ::highlight(json-value) { color: var(--amber); }
 .source { margin: 0; padding: 16px 18px; border-radius: 8px; background: var(--panel); font-size: 13.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .list.extract > .prose { padding-top: 24px; }
+.prose.passage { max-width: 74ch; font-size: 16px; line-height: 1.6; }
+.prose.passage :is(p, ul, ol, blockquote, pre, .table-frame, .cell) { margin: 0 0 .35em; }
+.prose.passage li { margin: .1em 0; }
+.prose.passage > :last-child { margin-bottom: 0; }
+.prose.passage table { font-size: 14.5px; }
+.prose.passage :is(th, td) { padding: 4px 16px 4px 0; }
+.passages.short { max-height: 200px; overflow: hidden; mask-image: linear-gradient(#000 140px, transparent); }
 
 /* -- research ------------------------------------------------------------- */
 
@@ -462,6 +470,7 @@ meter::-moz-meter-bar { border-radius: 4px; background: var(--mint); }
   .sieve .field:has(select) { margin-left: auto; }
   .score-bar { display: none; }
   .prose { font-size: 17px; }
+  .passages.short { max-height: 264px; mask-image: linear-gradient(#000 200px, transparent); }
   .prose :is(h1, h2) { font-size: 1.3em; }
   .sheet > header { padding: 8px 10px 8px 18px; }
   .sheet-tools { flex: 1; justify-content: flex-end; }
@@ -482,7 +491,8 @@ meter::-moz-meter-bar { border-radius: 4px; background: var(--mint); }
   main, .report, .row { display: block !important; }
   .pane { padding: 0; }
   .pane-body, .prose { max-width: none !important; }
-  .prose { font-size: 11pt; }
+  .passages.short { max-height: none; mask-image: none; }
+  .prose, .prose.passage { font-size: 11pt; }
   .asked { display: block; font-size: 18pt; }
   .prose :is(h2, h3, h4) { break-after: avoid; }
   :is(pre, blockquote, tr, li) { break-inside: avoid; }

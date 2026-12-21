@@ -1,7 +1,7 @@
 // The answers of Search, Extract, Crawl and Map as lists to read, filter and pick from.
 import { button, copyText, dayOf, el, fill, icon, outside, siteOf } from "./dom.js";
 import { count } from "./config.js";
-import { renderText } from "./markdown.js";
+import { renderPassage, renderText, textOf } from "./markdown.js";
 import { openReader } from "./reader.js";
 
 const MAX_EXTRACT = 20;
@@ -9,16 +9,8 @@ const MAX_EXTRACT = 20;
 /** Lower case without accents, so that "μπαταριων" finds "μπαταριών". */
 const fold = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-export const wordsIn = (text) => (text.match(/\S+/g) || []).length;
-
-const plain = (markdown) =>
-  markdown
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/[*_`#>|]+/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+/** Roughly. The | and --- of a table are none. */
+export const wordsIn = (text) => text.split(/[\s|]+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 
 function pathOf(url) {
   try {
@@ -29,6 +21,21 @@ function pathOf(url) {
   }
 }
 
+/** What Tavily found on a page. It joins the passages with [...], also in the middle of a table. */
+function passagesOf({ title, content }) {
+  let text = (content || "").replace(/¶$/gm, "");
+  // Most begin with the title of the page, which stands above them already.
+  const [line, heading] = text.match(/^#\s+(.+)\n+/) || [];
+  if (line && fold(title || "").includes(fold(textOf(heading)))) text = text.slice(line.length);
+  return text
+    .replace(/\|\s*\[(?:\.\.\.|…)\]\s*\n\s*\|/g, "|\n| … |\n|")
+    .split(/\s*\[(?:\.\.\.|…)\]\s*/)
+    .filter(Boolean);
+}
+
+/** How many lines the passages take, roughly, on a wide screen. */
+const linesIn = (passages) => passages.join("\n").split("\n").reduce((sum, line) => sum + Math.ceil(line.length / 90), 0);
+
 /** One shape for everything that can stand in a list. */
 function itemsOf(tab, data, options) {
   if (tab === "map") return data.results.map((url) => ({ url, title: pathOf(url), site: siteOf(url) }));
@@ -36,18 +43,18 @@ function itemsOf(tab, data, options) {
   return data.results.map((r) => {
     const text = r.raw_content || "";
     const date = new Date(r.published_date || NaN);
-    const [line = "", heading = ""] = (tab !== "search" && text.match(/^#{1,3}\s+(.+)$/m)) || [];
+    const heading = tab === "search" ? null : text.match(/^#{1,3}\s+(.+)$/m);
+    const start = heading ? heading.index + heading[0].length : 0; // what comes before it is a menu
     const path = pathOf(r.url);
     return {
       url: r.url, site: siteOf(r.url), text, format,
-      title: r.title || plain(heading) || (path === "/" ? siteOf(r.url) : path),
+      title: r.title || textOf(heading?.[1] || "") || (path === "/" ? siteOf(r.url) : path),
       date: Number.isNaN(+date) ? null : date,
       score: r.score,
       favicon: r.favicon,
       images: r.images,
-      // Tavily joins the passages of a page with [...].
-      passages: tab === "search" ? (r.content || "").split(/\s*\[(?:\.\.\.|…)\]\s*/).filter(Boolean) : [],
-      preview: tab === "search" ? "" : plain(text.slice(0, 2000).replace(line, "")).slice(0, 280),
+      passages: tab === "search" ? passagesOf(r) : [],
+      preview: tab === "search" ? "" : textOf(text.slice(start, start + 3000)).slice(0, 280),
     };
   });
 }
@@ -62,13 +69,20 @@ function siteIcon(address) {
 
 export function imageStrip(images) {
   if (!images?.length) return null;
-  return el("ul", { class: "images", "aria-label": "Images" }, images.map((image) => {
-    const { url, description = "" } = typeof image === "string" ? { url: image } : image;
-    const picture = el("img", { src: url, alt: description || "Image", loading: "lazy", referrerpolicy: "no-referrer" });
-    const cell = el("li", {}, outside(url, picture, description && el("span", {}, description)));
-    picture.addEventListener("error", () => cell.remove());
+  const strip = el("ul", { class: "images", "aria-label": "Images" }, images.map((image) => {
+    const { url, description } = typeof image === "string" ? { url: image } : image;
+    const picture = el("img", { src: url, alt: description ? "" : "Image", loading: "lazy", referrerpolicy: "no-referrer" });
+    const cell = el("li", {}, outside(url, picture, description && el("span", { title: description }, description)));
+    const drop = () => {
+      cell.remove();
+      if (!strip.childElementCount) strip.remove();
+    };
+    picture.addEventListener("error", drop);
+    // Tavily also lists icons, and the pixels that count the visitors of a page.
+    picture.addEventListener("load", () => Math.min(picture.naturalWidth, picture.naturalHeight) < 48 && drop());
     return cell;
   }));
+  return strip;
 }
 
 function score(value) {
@@ -113,8 +127,25 @@ export function createList({ tab, data, options }, send) {
       },
     });
 
+  /** The passages, and a button when there are more than fit between the other results. */
+  function passages(item) {
+    const block = el("div", { class: "passages" }, item.passages.map((text) => renderPassage(text, item.url)));
+    if (linesIn(item.passages) <= 9) return [block];
+    const more = button("Show more", () => open(block.classList.contains("short")), { class: "text-button" });
+    const open = (whole) => {
+      block.classList.toggle("short", !whole);
+      more.textContent = whole ? "Show less" : "Show more";
+      more.setAttribute("aria-expanded", String(whole));
+    };
+    open(false);
+    block.addEventListener("focusin", () => open(true)); // the keyboard is at a link that may be out of sight
+    more.addEventListener("click", () => more.scrollIntoView({ block: "nearest" }));
+    return [block, more];
+  }
+
   function row(item) {
     const words = wordsIn(item.text);
+    const [found, more] = item.passages.length ? passages(item) : [];
     return el("article", { class: "row" },
       el("div", { class: "pick" }, pickBox(item)),
       el("div", { class: "what" },
@@ -123,15 +154,16 @@ export function createList({ tab, data, options }, send) {
           typeof item.score === "number" && score(item.score)),
         el("h2", {}, outside(item.url, item.title)),
         tab !== "search" && el("p", { class: "address" }, item.url),
-        item.passages.map((text) => el("p", { class: "passage" }, text)),
+        found,
         item.preview && items.length > 1 && el("p", { class: "passage preview" }, item.preview),
-        imageStrip(item.images),
         el("p", { class: "row-actions" },
+          more,
           item.text
             ? items.length === 1 && tab !== "search"
               ? el("span", {}, count(words, "word"))
               : [button("Read the full text", () => openReader(readable, readable.indexOf(item)), { class: "text-button" }), el("span", {}, count(words, "word"))]
             : [button(tab === "search" ? "Extract the full text" : "Try again in Extract", () => send("extract", [item.url]), { class: "text-button" }), el("span", {}, "No text came with it")]),
+        imageStrip(item.images),
       ),
     );
   }
