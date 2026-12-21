@@ -171,7 +171,12 @@ def test_research_that_is_refused_says_why(page):
 def test_research_longer_than_our_limit_still_arrives(page, monkeypatch):
     monkeypatch.setattr(app, "RESEARCH_SECONDS", 0.5)
     _, started = page.post("/api/research", {"query": "a long one"})
-    task = wait_for(page, f"/api/research?id={started['request_id']}")
+    path = f"/api/research?id={started['request_id']}"
+    end = time.time() + 5
+    while (page.get(path)[1].get("progress") or {}).get("live") is not False:
+        assert time.time() < end, "the page never hears that the live view has ended"
+        time.sleep(0.05)
+    task = wait_for(page, path)
     assert task["status"] == "completed"
     assert task["result"]["content"]
 
@@ -183,6 +188,7 @@ def test_research_survives_a_restart_of_the_server(page):
     app._tasks.clear()
     status, body = page.get(path)
     assert (status, body["code"]) == (404, "unknown_task")
+    assert core.task_view(core.recovered_task(tavily_id))["progress"] == {"live": False}
     task = wait_for(page, f"{path}&tavily_id={tavily_id}")
     assert task["result"]["request_id"] == tavily_id
 

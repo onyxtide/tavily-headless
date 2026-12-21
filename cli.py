@@ -142,6 +142,8 @@ def _follower(args):
         line = f"[research] {progress['phase']}"
         if progress["phase"] in ("searching", "deep_dive", "writing"):
             line += f" ({progress['searches']} searches, {progress['sources_count']} sources)"
+        if not progress["live"]:
+            line += ", waiting for the finished report"
         if line != said and not args.quiet:
             print(line, file=sys.stderr)
         said = line

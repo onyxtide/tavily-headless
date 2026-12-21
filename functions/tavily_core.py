@@ -708,6 +708,7 @@ class _Run:
         self.started = time.time()
         self.reported = 0.0
         self.request_id = None
+        self.live = True  # there is a stream to follow
         self.finished = False  # the whole report has arrived
         self.phase = "planning"
         self.searches = 0
@@ -784,6 +785,7 @@ class _Run:
         out = {
             "request_id": self.request_id,
             "phase": self.phase,
+            "live": self.live,
             "searches": self.searches,
             "queries": list(self.queries),
             "subtopics": list(self.subtopics),
@@ -902,6 +904,8 @@ def run_research(client, query, model="auto", options=None, on_progress=None, ti
             problem = _follow(run, response, give_up_at)
     except requests.RequestException:
         run.event("Connection", "The connection broke, waiting for the finished report")
+    if not run.finished:
+        run.live = False
         run.report(force=True)
     record = _settle(client, run, give_up_at, problem)
     run.phase = "done"
@@ -949,7 +953,7 @@ def run_task(save, get_client, query, params, files, time_limit):
         record = run_research(
             get_client(), query, params["model"], options, on_progress, time_limit
         )
-        progress = {k: v for k, v in last.items() if k not in ("request_id", "draft")}
+        progress = {k: v for k, v in last.items() if k not in ("request_id", "draft", "live")}
         save(_completed(record, progress=progress))
     except ResearchDetached:
         save({"detached": True, "updated_at": time.time()})
@@ -962,7 +966,10 @@ def run_task(save, get_client, query, params, files, time_limit):
 
 def recovered_task(tavily_id):
     """A stand-in for a task that this server no longer knows but Tavily does."""
-    return {"status": "running", "tavily_id": tavily_id, "detached": True, "updated_at": 0}
+    return {
+        "status": "running", "tavily_id": tavily_id, "progress": {"live": False},
+        "detached": True, "updated_at": 0,
+    }
 
 
 def refresh_task(task, get_client):

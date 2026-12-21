@@ -17,6 +17,7 @@ credits. Words inside the query, URL or research question steer it:
     streamerror research reports an error half way
     silent      research stops sending events and never completes
     norecord    the finished research cannot be looked up
+    linger      research takes 5 more seconds between its last word and its end
 """
 import json
 import re
@@ -395,6 +396,10 @@ class _Handler(BaseHTTPRequestHandler):
                     self.close_connection = True
                     return None
                 delta(content=part)
+            if "linger" in words:
+                time.sleep(2.5)
+                step("tool_response", "Generating", "Checking the report")
+                time.sleep(2.5)
             delta(sources=sources)
             task["status"] = "completed"
             chunk(b"event: done" + end)

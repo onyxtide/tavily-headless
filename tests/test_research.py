@@ -57,6 +57,14 @@ def test_a_broken_connection_is_picked_up_again():
     report = research_headless("quick drop", on_progress=seen.append)
     assert report["content"].strip().endswith(LAST_LINE)
     assert "connection" in seen[-1]["events"][-1]["text"].lower()
+    # From then on there is nothing to watch, only to wait for.
+    assert [seen[0]["live"], seen[-2]["live"]] == [True, False]
+
+
+def test_an_unbroken_stream_is_live_to_the_end():
+    seen = []
+    research_headless("quick", on_progress=seen.append)
+    assert all(s["live"] for s in seen)
 
 
 def test_a_finished_stream_counts_even_if_the_record_is_missing():
