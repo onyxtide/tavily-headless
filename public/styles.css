@@ -345,7 +345,7 @@ input[type="file"] { width: 100%; color: var(--quiet); font-size: 13.5px; }
 .log { font-size: 14px; }
 .log li { display: grid; grid-template-columns: 76px 1fr; padding: 3px 0; }
 .log time { color: var(--quiet); font-variant-numeric: tabular-nums; }
-.cite { margin: 0 1px; padding: 0 1px; border: 0; border-radius: 3px; background: none; color: var(--mint); font: 550 .78em/1 var(--sans); vertical-align: .28em; }
+.cite { padding: 0 1px; border: 0; border-radius: 3px; background: none; color: var(--mint); font: 550 .78em/1 var(--sans); vertical-align: .28em; }
 .cite:hover { background: var(--mint-wash); }
 .peek { width: max-content; max-width: min(360px, calc(100vw - 16px)); padding: 12px 14px; font: 400 16px/1.4 var(--serif); }
 .peek:popover-open { display: grid; gap: 4px; }

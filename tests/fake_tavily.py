@@ -6,6 +6,7 @@ credits. Words inside the query, URL or research question steer it:
     slow2       answer after 2 seconds
     err429      answer with that status (400 401 403 422 429 432 433 434 500)
     noresults   an empty result list
+    strange     (search) a result in a form that nobody expects
     evil        page content that tries to run scripts
     huge        page content of about 200 KB
     many        a map with 300 links
@@ -248,6 +249,8 @@ class _Handler(BaseHTTPRequestHandler):
             if body.get("include_published_date") or body.get("topic") == "news":
                 result["published_date"] = f"Tue, {10 + i} Dec 2026 17:00:00 GMT" if i % 3 != 2 else None
             results.append(result)
+        if "strange" in words:
+            results = [None]
         images = []
         if body.get("include_images"):
             images = [{"url": self._asset(f"picture/{i}"), "description": f"Chart {i}"} for i in range(5)]

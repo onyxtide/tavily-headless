@@ -123,20 +123,20 @@ describe("research", { concurrency: true }, () => {
   test("the draft follows the newest words until someone scrolls up to read", () =>
     onPage(app, async (on) => {
       const { page, results } = on;
+      let steps = 0; // 20 more with every look of the page
+      await page.route("**/api/research?*", (route) => {
+        steps += 20;
+        return route.fulfill({ json: { status: "running", progress: { phase: "writing", draft: "One more step.\n\n".repeat(steps) } } });
+      });
       await ask(on, "A draft to follow");
       const draft = results.getByRole("group", { name: "Draft" });
-      const left = () => draft.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop);
-      const overflows = (by) => page.waitForFunction((by) => {
-        const node = document.querySelector("[aria-label=Draft]");
-        return node && node.scrollHeight - node.clientHeight > by;
-      }, by, { timeout: 20000 });
-      await overflows(0);
-      assert.ok((await left()) < 2, "it follows");
+      const grownTo = (n) => page.waitForFunction((n) => document.querySelectorAll("[aria-label=Draft] p").length >= n, n);
+      await grownTo(40);
+      assert.ok((await draft.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop)) < 2, "it follows");
       await draft.evaluate((node) => (node.scrollTop = 0));
-      const height = await draft.evaluate((node) => node.scrollHeight);
-      await page.waitForFunction((old) => document.querySelector("[aria-label=Draft]")?.scrollHeight > old, height);
+      await grownTo((await draft.locator("p").count()) + 20);
       assert.equal(await draft.evaluate((node) => node.scrollTop), 0, "it stays");
-    }, { ...RESEARCH, viewport: { width: 1280, height: 500 } }));
+    }, RESEARCH));
 
   test("a structured answer is laid out by its fields", () =>
     onPage(app, async (on) => {

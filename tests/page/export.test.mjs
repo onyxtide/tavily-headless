@@ -86,6 +86,13 @@ test("one line says what came back", () => {
   assert.deepEqual(summaryOf("research", report), { headline: "Report", details: ["2 sources", "16 credits"] });
 });
 
+test("an answer without its list can still be named and saved", () => {
+  assert.equal(summaryOf("search", { query: "x" }).headline, "No results");
+  assert.equal(toMarkdown("search", { query: "x" }), "# x\n");
+  assert.equal(toMarkdown("map", {}), "\n");
+  assert.equal(toCsv("map", {}), "\ufeffurl\r\n");
+});
+
 test("durations never read as 60 seconds", () => {
   assert.deepEqual([1.23, 12.4, 59.7, 119.8, 125].map(duration), ["1.2 s", "12 s", "1 min", "2 min", "2 min 5 s"]);
 });

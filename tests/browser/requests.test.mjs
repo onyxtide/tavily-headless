@@ -282,6 +282,19 @@ test("no results is an answer too", () =>
     assert.equal(await results.getByRole("alert").count(), 0);
   }));
 
+test("an answer in an unexpected form is shown as it came", () =>
+  onPage(app, async ({ page, results, form, run }) => {
+    await form.getByLabel("Search the web for").fill("strange");
+    await run("Search");
+    await results.getByText("This page cannot lay out this answer").waitFor();
+    assert.deepEqual(JSON.parse(await results.locator("pre").innerText()).results, [null]);
+    const json = await saved(page, async () => {
+      await results.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByRole("button", { name: "JSON", exact: true }).click();
+    });
+    assert.deepEqual(JSON.parse(json.text).results, [null]);
+  }, { expect: [/^TypeError/] }));
+
 test("a stopped server is named as the problem", async () => {
   const own = await startApp();
   await onPage(own, async ({ results, form, run }) => {

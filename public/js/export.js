@@ -2,10 +2,11 @@
 import { count } from "./config.js";
 
 const isText = (content) => typeof content === "string";
+const resultsOf = (data) => data.results || [];
 
 /** The addresses in any answer. */
 export const urlsOf = (tab, data) =>
-  ((tab === "research" ? data.sources : data.results) || []).map((item) => (isText(item) ? item : item.url)).filter(Boolean);
+  ((tab === "research" ? data.sources : resultsOf(data)) || []).map((item) => (isText(item) ? item : item?.url)).filter(Boolean);
 
 /** A date as Tavily writes it, as 2026-12-15. */
 export function isoDay(text) {
@@ -29,7 +30,7 @@ export function summaryOf(tab, data) {
     details.push(count((data.sources || []).length, "source"));
   } else {
     const word = { search: "result", map: "link" }[tab] || "page";
-    headline = data.results.length ? count(data.results.length, word) : `No ${word}s`;
+    headline = resultsOf(data).length ? count(resultsOf(data).length, word) : `No ${word}s`;
     if (data.failed_results?.length) headline += `, ${data.failed_results.length} failed`;
   }
   if (typeof data.response_time === "number") details.push(duration(data.response_time));
@@ -54,18 +55,18 @@ function reportMarkdown({ content, sources, unfinished }) {
   return parts;
 }
 
-function searchMarkdown({ query, results }) {
+function searchMarkdown(data) {
   return [
-    `# ${query}`,
-    ...results.flatMap((r) => [
+    `# ${data.query}`,
+    ...resultsOf(data).flatMap((r) => [
       `## ${link(r.title || r.url, r.url)}`, isoDay(r.published_date), r.content, r.raw_content,
     ]),
   ];
 }
 
-function pagesMarkdown({ results, failed_results: failed }) {
-  const parts = results.flatMap((r) => [`# ${link(r.url, r.url)}`, r.raw_content]);
-  if (failed?.length) parts.push("# Not read", failed.map((f) => `- ${f.url}: ${f.error}`).join("\n"));
+function pagesMarkdown(data) {
+  const parts = resultsOf(data).flatMap((r) => [`# ${link(r.url, r.url)}`, r.raw_content]);
+  if (data.failed_results?.length) parts.push("# Not read", data.failed_results.map((f) => `- ${f.url}: ${f.error}`).join("\n"));
   return parts;
 }
 
@@ -73,7 +74,7 @@ export function toMarkdown(tab, data) {
   const parts =
     tab === "research" ? reportMarkdown(data)
     : tab === "search" ? searchMarkdown(data)
-    : tab === "map" ? [data.results.map((url) => `- <${url}>`).join("\n")]
+    : tab === "map" ? [resultsOf(data).map((url) => `- <${url}>`).join("\n")]
     : pagesMarkdown(data);
   return parts.filter(Boolean).join("\n\n") + "\n";
 }
@@ -91,10 +92,10 @@ function cell(value) {
 export function toCsv(tab, data) {
   const rows =
     tab === "map"
-      ? [["url"], ...data.results.map((url) => [url])]
+      ? [["url"], ...resultsOf(data).map((url) => [url])]
       : [
           ["title", "url", "score", "published_date", "snippet"],
-          ...data.results.map((r) => [r.title, r.url, r.score, isoDay(r.published_date), r.content]),
+          ...resultsOf(data).map((r) => [r.title, r.url, r.score, isoDay(r.published_date), r.content]),
         ];
   return "\ufeff" + rows.map((row) => row.map(cell).join(",") + "\r\n").join("");
 }

@@ -55,7 +55,7 @@ export function createPane(tab, { onStop, onRetry, onExample, send }) {
         el("h1", {}, about),
         el("p", {}, "Examples to start from. A click fills in the form and sends nothing."),
         el("ul", { class: "examples" }, examples.map((example) =>
-          el("li", {}, el("button", { type: "button", onclick: () => onExample(example) }, 
+          el("li", {}, el("button", { type: "button", onclick: () => onExample(example) },
             el("span", { class: "example-note" }, example.note),
             el("span", { class: "example-input" }, example.input),
             example.options && el("span", { class: "example-options" }, optionsOf(tab, example.options).join(", ")))))),
@@ -96,10 +96,17 @@ export function createPane(tab, { onStop, onRetry, onExample, send }) {
         ]),
       ),
     );
-    if (!asJson) return body.replaceChildren(head, tab === "research" ? createReport(answer) : createList(answer, send));
+    let view = null;
+    try {
+      if (!asJson) view = tab === "research" ? createReport(answer) : createList(answer, send);
+    } catch (error) {
+      console.error(error); // an answer in a new form is still worth its credits
+    }
+    if (view) return body.replaceChildren(head, view);
     const text = JSON.stringify(data, null, 2);
     fill(body,
       head,
+      !asJson && el("p", { class: "remark" }, "This page cannot lay out this answer, so here it is as Tavily sent it."),
       text.length > MAX_JSON && el("p", { class: "remark" }, `Only the first ${MAX_JSON.toLocaleString("en")} of ${text.length.toLocaleString("en")} characters are shown. The saved file has all of them.`),
       jsonBlock(text.slice(0, MAX_JSON)),
     );

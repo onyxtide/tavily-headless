@@ -117,7 +117,7 @@ function linkCitations(prose, sources) {
 
 const nameOf = (key) => {
   const words = key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").toLowerCase();
-  return words[0].toUpperCase() + words.slice(1);
+  return words.charAt(0).toUpperCase() + words.slice(1);
 };
 const isSimple = (value) => value === null || typeof value !== "object";
 const show = (value) => (value === null || value === "" ? "none" : String(value));
