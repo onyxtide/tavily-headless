@@ -61,14 +61,14 @@ def _parser():
     p.add_argument("--safe-search", action="store_true")
     p.add_argument("--chunks", type=int, help="snippets per source, 1 to 3")
     p.add_argument("--no-raw", action="store_true", help="snippets only, without the full page text")
-    p.add_argument("--raw-format", choices=["markdown", "text"], default="markdown")
+    p.add_argument("--raw-format", choices=["markdown", "text"], default="markdown", help="default: markdown")
     p.add_argument("--images", action="store_true")
     p.add_argument("--image-descriptions", action="store_true")
 
     p = command("extract", "Read the text of up to 20 pages")
     p.add_argument("urls", nargs="+", metavar="url")
-    p.add_argument("--format", choices=["markdown", "text"], default="markdown")
-    p.add_argument("--depth", choices=["basic", "advanced"], default="basic")
+    p.add_argument("--format", choices=["markdown", "text"], default="markdown", help="default: markdown")
+    p.add_argument("--depth", choices=["basic", "advanced"], default="basic", help="default: basic")
     p.add_argument("--query", help="return only the parts about this")
     p.add_argument("--chunks", type=int, help="parts per page, 1 to 5 (with --query)")
     p.add_argument("--images", action="store_true")
@@ -76,9 +76,11 @@ def _parser():
 
     p = command("research", "Have Tavily research a question and write a report")
     p.add_argument("query")
-    p.add_argument("--model", choices=["mini", "pro", "auto"], default="mini")
-    p.add_argument("--length", choices=["short", "standard", "long"], default="standard")
-    p.add_argument("--citations", choices=["numbered", "mla", "apa", "chicago"], default="numbered")
+    p.add_argument("--model", choices=["mini", "pro", "auto"], default="mini", help="default: mini")
+    p.add_argument("--length", choices=["short", "standard", "long"], default="standard", help="default: standard")
+    p.add_argument(
+        "--citations", choices=["numbered", "mla", "apa", "chicago"], default="numbered", help="default: numbered"
+    )
     p.add_argument("--prefer-domains", metavar="HOSTS", help="comma-separated, a soft preference")
     p.add_argument("--block-domains", metavar="HOSTS", help="comma-separated, never used")
     p.add_argument("--schema", metavar="FILE", help="JSON Schema for a structured report")
@@ -101,8 +103,8 @@ def _parser():
         for option in ("--select-paths", "--exclude-paths", "--select-domains", "--exclude-domains"):
             p.add_argument(option, action="append", metavar="REGEX", help="repeatable")
         if name == "crawl":
-            p.add_argument("--depth", choices=["basic", "advanced"], default="basic")
-            p.add_argument("--format", choices=["markdown", "text"], default="markdown")
+            p.add_argument("--depth", choices=["basic", "advanced"], default="basic", help="default: basic")
+            p.add_argument("--format", choices=["markdown", "text"], default="markdown", help="default: markdown")
             p.add_argument("--chunks", type=int, help="parts per page, 1 to 5 (with --instructions)")
             p.add_argument("--images", action="store_true")
 

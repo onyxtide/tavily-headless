@@ -1,83 +1,165 @@
 # tavily-headless
 
-Raw Tavily API access in Python with no local AI post-processing. Responses are
-passed through exactly as Tavily returns them.
+[Tavily](https://tavily.com)'s web API as a page, a command line and a small
+Python library. Answers come through exactly as Tavily returns them: no AI runs
+here, and Tavily's own AI answer to a search is never requested.
 
-## Install
+## Start
+
+You need Python 3.9 or newer and a key from [app.tavily.com](https://app.tavily.com).
 
 ```
 pip install -r requirements.txt
 ```
 
-Copy `.env.example` to `.env` and set your key:
+Copy `.env.example` to `.env` and put your key in it. Then:
 
 ```
-TAVILY_API_KEY=tvly-YOUR_API_KEY
+python cli.py web --open
 ```
 
-## Usage
+The page opens at http://127.0.0.1:8000. The key stays in `.env` and never
+reaches the browser.
+
+To look around without a key and without spending credits, start it with made-up
+answers: `python tests/fake_app.py`.
+
+## The page
+
+| Tab | What it does |
+|---|---|
+| Search | Ranked pages from the live web, with their full text |
+| Extract | The clean text of up to 20 pages |
+| Crawl | Follows the links of a site and reads every page it finds |
+| Map | Lists the addresses of a site without reading them |
+| Research | An agent searches many sources and writes a report with citations |
+
+- **Every tab works on its own.** A request goes on while you use another tab,
+  and each tab keeps its answer.
+- **The price is next to the button** before you send anything. Credits in the
+  header shows what is left of your plan.
+- **History** keeps the last 60 requests with their answers, in this browser
+  only. Opening one costs nothing.
+- **Lists** can be filtered, and search results sorted. Read a page in full in
+  the reader, or tick some and send them to Extract or Crawl.
+- **Research** shows its searches, sources and draft while the agent works. It
+  survives a reload, and after a restart of the server the report is fetched
+  from Tavily. Citations open their source, and a JSON schema gives you fields
+  instead of a report.
+- **Copy and Save** give you Markdown, JSON, CSV for Excel, the addresses, a
+  link to the same request, and a printable report. Raw JSON shows exactly what
+  Tavily sent.
+
+It has a dark and a light theme, and it works on phones and with the keyboard:
+
+| Key | |
+|---|---|
+| `1` to `5` | go to a tab |
+| `/` | go to the input |
+| `Ctrl` `Enter` | run the request |
+| `R` | show the JSON |
+| `H` | history |
+| `←` `→` | previous and next page in the reader |
+| `?` | all shortcuts |
+| `Esc` | close what is open |
+
+### On your network, or with an access code
+
+`python cli.py web --host 0.0.0.0` opens the page to your network. Everyone who
+can reach it can then spend your credits, so put a code in `.env` as well:
 
 ```
-python cli.py search "who is Leo Messi?" --depth basic --topic news --time-range week
-python cli.py extract "https://en.wikipedia.org/wiki/Lionel_Messi" --depth advanced --query "career stats"
-python cli.py research "latest developments in AI" --model pro --length long --citations apa
+ACCESS_CODE=something-only-you-know
+```
+
+The page asks for it once and remembers it in that browser.
+
+## Command line
+
+```
+python cli.py search "who is Leo Messi?" --topic news --time-range week
+python cli.py search "battery prices" --include-domains reuters.com,ft.com --depth advanced -o results.md
+python cli.py extract https://en.wikipedia.org/wiki/Lionel_Messi --query "career stats"
+python cli.py crawl https://docs.tavily.com --instructions "Pages about the Python SDK" --limit 30
+python cli.py map https://docs.tavily.com --limit 100 --no-external
+python cli.py research "latest developments in AI" --model pro --length long -o report.md
 python cli.py research "compare these vendors" --schema schema.json --file notes.md
-python cli.py crawl "https://docs.tavily.com" --instructions "Find all pages about the Python SDK" --limit 30
-python cli.py map "https://docs.tavily.com" --limit 100
+python cli.py report <id>
+python cli.py usage
 ```
 
-Research streams live progress to stderr (`--quiet` to silence). Reports,
-sources and credit usage pass through untouched.
+`python cli.py search --help` lists every option of a command. Answers are
+printed as JSON. With `-o` they go to a file: `.json` for the full answer,
+anything else for Markdown.
 
-### Standalone page
+Research prints its progress while it runs (`--quiet` turns that off). If you
+stop it, or if it takes longer than `--timeout`, Tavily may still finish the
+report. `report` with the id that was printed fetches it.
 
-Serves a self-contained web UI (no build step, no CDN) with Search, Extract,
-Research, Crawl and Map tabs:
+## Library
+
+```python
+from client import (
+    search_headless, extract_headless, crawl_headless, map_headless,
+    research_headless, get_report, get_usage,
+)
+
+search_headless("who is Leo Messi?", topic="news")
+extract_headless(["https://example.com"], extract_depth="advanced")
+crawl_headless("https://docs.tavily.com", limit=30)
+map_headless("https://docs.tavily.com")
+report = research_headless("latest developments in AI", model="pro", output_length="long")
+print(report["content"], report["sources"], report["usage"])
+```
+
+Further arguments go to Tavily as they are, apart from `include_answer`, which
+is always off. What can go wrong:
+
+- `MissingKey`: there is no `TAVILY_API_KEY`.
+- `TavilyError`: Tavily refused. It has `.status`, `.code` and the reason.
+- `ResearchFailed`: the report was not finished. `.partial` holds what there is.
+- `ResearchDetached`: Tavily is still writing. `get_report(error.request_id)`
+  fetches the report later.
+
+## What it costs
+
+As in Tavily's documentation in December 2026:
+
+| | Credits |
+|---|---|
+| Search | 1, or 2 at advanced depth |
+| Extract | 1 for every 5 pages that were read, 2 at advanced depth |
+| Map | 1 for every 10 pages, 2 with instructions |
+| Crawl | the price of the map plus the price of the extraction |
+| Research | 4 to 110 with `mini`, 15 to 250 with `pro` |
+
+So a crawl of 10 pages costs 3 credits, or 5 at advanced depth. Our own limit of
+1,000 pages for a crawl or map is there to keep a slip of the finger cheap.
+
+## Host it on Firebase
+
+The same page runs on Firebase Hosting, with the endpoints as Python functions.
+You need a Firebase project on the Blaze plan with a Firestore database (in
+production mode, because only the functions use it), the
+[Firebase CLI](https://firebase.google.com/docs/cli) and Python 3.12.
+
+The CLI reads the functions with the Python in `functions/venv`, so make that
+once:
 
 ```
-python cli.py web --port 8000
+cd functions
+python3.12 -m venv venv
+venv/bin/pip install -r requirements.txt
+cd ..
 ```
 
-Then open http://127.0.0.1:8000. Your API key stays server-side in `.env`.
+On Windows these are `py -3.12 -m venv venv` and
+`venv\Scripts\pip install -r requirements.txt`.
 
-The Research tab is a live console: the report is rendered as the agent writes
-it, with the actual search queries, discovered sources and subtopic deep-dives
-appearing in real time. Reports render as Markdown with clickable citations, a
-section outline and a numbered reference list; structured-output tasks render
-as a sectioned JSON document. Research tasks survive a page refresh and can be
-reopened from the history drawer.
-
-Other tabs: Search exposes topic (general/news/finance), freshness windows,
-domain filters (restrict or prefer), country boost and language bias/strict
-filter, cache freshness (`max_age_hours`, 0 = live), `auto_parameters`,
-`safe_search`, chunks per source, images, published dates, exact-phrase
-matching and raw-content format (markdown/text); Extract exposes depth,
-format and a focus query that reranks chunks; Crawl walks a site with optional
-plain-English instructions, regex path/domain filters and chunks per source;
-Map discovers a site's URL graph (with the same regex filters and an
-external-domain toggle) and hands selected URLs to Extract or Crawl.
-
-Keyboard: `1`–`5` switch tabs, `/` focuses the query, `Ctrl+Enter` runs,
-`R` toggles Raw JSON, `?` shows all shortcuts, `Esc` closes overlays. Inputs
-and the last result of each tab persist in `localStorage`; a running research
-task survives refresh and offers a resume banner (stop-watching keeps the task
-running server-side).
-
-`public/index.html` is the front end and `app.py` exposes `/api/search`,
-`/api/extract`, `/api/research`, `/api/crawl`, `/api/map` (plus
-`GET /api/research?id=...` for task status and live progress).
-
-Markdown rendering uses a vendored copy of [marked](https://github.com/markedjs/marked)
-(`public/marked.umd.js`, MIT; see `public/marked.LICENSE.txt`). The Raw JSON
-toggle always shows the exact API response.
-
-## Deploy to Firebase (always-on link)
-
-The same page runs on Firebase Hosting with a Python Cloud Functions backend.
-Your Tavily key is stored as a Cloud Secret and never reaches the browser.
-
-Prerequisites: a Firebase project on the Blaze (pay-as-you-go) plan with
-Firestore enabled, plus the Firebase CLI (`npm i -g firebase-tools`).
+**Anyone who knows the address of the page can spend your credits, unless you set
+an access code.** To do that, make a file `functions/.env` with the line
+`ACCESS_CODE=...` before you deploy. Git ignores that file. A hosted page without
+a code does not show your credits.
 
 ```
 firebase login
@@ -86,62 +168,62 @@ firebase functions:secrets:set TAVILY_API_KEY
 firebase deploy
 ```
 
-Your site is then live at `https://<your-project-id>.web.app`.
+The page is then at `https://<your-project-id>.web.app`.
 
-- `functions/main.py` exposes `api_search`, `api_extract`, `api_research`,
-  `api_crawl` and `api_map`.
-- Research tasks live in a Firestore `research_tasks` collection. The
-  `research_worker` trigger consumes Tavily's SSE stream (`stream: true`),
-  writes throttled progress snapshots (phase, queries, sources, subtopics,
-  live report draft) back to the task document, and finishes with the
-  canonical result from `GET /research/{id}` including credit usage.
-- If the stream drops mid-task, the worker falls back to polling
-  `get_research` using the request id from the streaming response's
-  `x-request-id` header (per-chunk payload ids are not retrievable). If the
-  result endpoint is unavailable but the stream already delivered a report,
-  that streamed report is passed through instead of failing the task (credit
-  usage is then unknown).
-- Firestore-triggered functions are capped at 540s by the platform, so the
-  worker exits gracefully at 500s and marks over-long tasks failed with
-  guidance (very long pro/long reports can exceed this). The local server
-  (`python cli.py web`) has no such cap and allows up to 900s.
-- Attached files are stored briefly in a separate `research_files` document
-  (base64 payloads can approach Firestore's 1 MiB document limit) and deleted
-  after the task is created.
+What is different from the page on your own computer:
 
-Request validation is duplicated in `client.py` (local) and `functions/main.py`
-(Firebase, deployed standalone). Keep the two in sync when changing limits.
+- Hosting ends a request after 60 seconds, so Tavily gets 50. Large crawls
+  belong on your own computer.
+- A research task is a document in the Firestore collection `research_tasks`.
+  The function `research_worker` follows it live for about seven minutes. After
+  that the page asks Tavily for the finished report, for up to an hour.
+- Questions and reports stay in that collection until you delete them. Attached
+  files are deleted as soon as the task has ended.
 
-Or as a library:
+## How it is put together
 
-```python
-from client import search_headless, extract_headless, research_headless, crawl_headless, map_headless
+| | |
+|---|---|
+| `functions/tavily_core.py` | checks of the options, error messages and the research runner, for both servers |
+| `client.py` | the library |
+| `cli.py` | the command line |
+| `app.py` | the local server |
+| `functions/main.py` | the same endpoints as Firebase functions |
+| `public/` | the page: HTML, CSS and JavaScript modules, without a build step |
+| `tests/` | tests, and a stand-in for Tavily's API |
 
-search_headless("who is Leo Messi?", topic="news")
-extract_headless(["https://example.com"], extract_depth="advanced")
-research_headless("latest developments in AI", model="pro", output_length="long")
-crawl_headless("https://docs.tavily.com", limit=30)
-map_headless("https://docs.tavily.com")
+The page talks to `POST /api/search`, `/api/extract`, `/api/crawl`, `/api/map`
+and `/api/research`, `GET /api/research?id=...` and `GET /api/usage`. Errors come
+back as `{"code": "...", "error": "..."}` with a fitting status.
+
+The page loads its own files from your server only. Site icons and pictures in the
+answers come from the web. The files in `public/vendor` and `public/fonts` are the
+work of others and keep their own licences, which are next to them:
+[marked](https://github.com/markedjs/marked) 18.4.2 (MIT),
+[DOMPurify](https://github.com/cure53/DOMPurify) 3.5.2 (Apache 2.0 or MPL 2.0),
+and the fonts [Commissioner](https://github.com/kosbarts/Commissioner) and
+[Literata](https://github.com/googlefonts/literata) (OFL 1.1).
+
+## Tests
+
+They run against the stand-in, so they need no key.
+
+```
+pip install -r requirements-dev.txt
+python -m pytest
+node --test "tests/page/*.test.mjs"
 ```
 
-## Headless guarantees
+The browser tests also need Playwright:
 
-- `search`: `include_answer` is forced off, so no LLM answer is generated.
-  `include_raw_content` is on by default for full scraped text.
-- `extract`, `crawl`, `map`: pure scraping/discovery, no AI involved.
-- `research`: creates a task and streams it to completion, then returns the raw
-  `content`, `sources` and `usage` untouched. Tavily's own model writes the
-  report server-side; nothing is reprocessed locally. The live draft shown
-  while writing is the same content, verbatim.
+```
+npm install --no-save playwright
+npx playwright install chromium
+node --test "tests/browser/*.test.mjs"
+```
 
-## Limits and costs worth knowing
+Node has to be version 22 or newer.
 
-- Research: models `mini`/`pro`/`auto`; `output_length` short/standard/long;
-  citations numbered/MLA/APA/Chicago; prefer or block up to 20 domains each;
-  up to 5 attached `.txt`/`.md`/`.json` files (80,000 words and 600 KB combined
-  enforced here); optional JSON Schema for structured output.
-- Search: `advanced` depth costs 2 credits (others 1); up to 20 results;
-  include/exclude up to 300/150 domains.
-- Extract: 1 credit per 5 successful pages, 2 at advanced depth; up to 20 URLs.
-- Crawl/Map: 1 credit per 10 pages, 2 with natural-language instructions.
-- Credit usage is requested on every call (`include_usage`) and shown in the UI.
+## Licence
+
+See [LICENSE](LICENSE).
